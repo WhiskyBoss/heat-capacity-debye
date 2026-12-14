@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>德拜熱容模型 Debye Heat Capacity</title>
+<style>
+:root{--bg:#0d1420;--card:#16202f;--card2:#1b293c;--ink:#e8eef6;--mut:#9db2c8;--acc:#ffb347;--acc2:#4fc3f7;--acc3:#9ccc65;--line:#2a3c55}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:linear-gradient(160deg,#0d1420,#12233a);color:var(--ink);line-height:1.55}
+header{padding:22px 16px 6px;max-width:1080px;margin:auto}
+h1{margin:0;font-size:1.65rem}h1 .en{color:var(--acc);font-size:1.05rem;display:block;letter-spacing:.04em}
+.sub{color:var(--mut);margin:6px 0 0}
+main{max-width:1080px;margin:auto;padding:14px 16px 30px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 10px;font-size:1.08rem;color:var(--acc)}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:820px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+label{display:block;font-size:.92rem;color:var(--mut);margin:10px 0 2px}
+label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;font-size:.92rem}
+button:hover,button.on{border-color:var(--acc);color:var(--acc)}
+canvas{width:100%;height:auto;display:block;background:#0a1019;border-radius:10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--card2);border-radius:10px;padding:10px 12px}
+.stat .k{font-size:.8rem;color:var(--mut)}.stat .v{font-size:1.22rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .u{font-size:.78rem;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+.formula{background:#0a1019;border-radius:10px;padding:12px 14px;overflow-x:auto;font-family:Georgia,serif;font-size:1.02rem;white-space:nowrap}
+.note{color:var(--mut);font-size:.9rem}.tag{display:inline-block;background:#3a2c12;color:var(--acc);border-radius:6px;padding:1px 8px;font-size:.8rem}
+footer{max-width:1080px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:.86rem}
+.legend{font-size:.88rem;color:var(--mut);display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
+.sw{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+</style>
+</head>
+<body>
+<header>
+<h1>德拜熱容模型<span class="en">DEBYE HEAT CAPACITY</span></h1>
+<p class="sub">晶格振動（聲子）如何決定固體的熱容量：高溫趨近杜隆–珀蒂定律 3R，低溫服從 T³ 定律。德拜積分以數值積分即時計算，並可對<span class="tag">示意資料</span>擬合德拜溫度 θ<sub>D</sub>，與愛因斯坦模型比較。</p>
+</header>
+<main>
+<section class="card">
+<h2>控制</h2>
+<div class="btns" id="presets">
+<button data-theta="105">鉛 Pb · 105 K</button>
+<button data-theta="225">銀 Ag · 225 K</button>
+<button data-theta="343" class="on">銅 Cu · 343 K</button>
+<button data-theta="428">鋁 Al · 428 K</button>
+<button data-theta="470">鐵 Fe · 470 K</button>
+<button data-theta="645">矽 Si · 645 K</button>
+</div>
+<label>德拜溫度 θ<sub>D</sub> <b id="theta-v"></b></label>
+<input type="range" id="theta" min="50" max="1000" step="1" value="343">
+<label>愛因斯坦溫度 θ<sub>E</sub> <b id="thetae-v"></b></label>
+<input type="range" id="thetae" min="50" max="1000" step="1" value="240">
+<label>探測溫度 T <b id="tprobe-v"></b></label>
+<input type="range" id="tprobe" min="2" max="600" step="1" value="300">
+<label>示意資料雜訊（相對標準差） <b id="noise-v"></b></label>
+<input type="range" id="noise" min="0" max="8" step="0.5" value="2">
+<div class="btns">
+<button id="regen">重新產生示意資料</button>
+<button id="fit">擬合 θ<sub>D</sub> 與 θ<sub>E</sub></button>
+<button id="toggle-data" class="on">顯示示意資料點</button>
+</div>
+<p class="note">示意資料：以目前 θ<sub>D</sub> 為「真值」、加入固定種子偽隨機雜訊產生的合成量測點（非真實實驗數據）。按下擬合後，以最小平方（格點搜尋＋黃金分割精修）反推溫度參數。</p>
+</section>
+
+<section class="card">
+<h2>探測點讀數（T = <span id="tprobe2"></span> K）</h2>
+<div class="stats">
+<div class="stat"><div class="k">德拜 C<sub>V</sub></div><div class="v" id="s-debye">–</div><div class="u">J·mol⁻¹·K⁻¹</div></div>
+<div class="stat"><div class="k">愛因斯坦 C<sub>V</sub></div><div class="v" id="s-einstein">–</div><div class="u">J·mol⁻¹·K⁻¹</div></div>
+<div class="stat"><div class="k">杜隆–珀蒂 3R</div><div class="v" id="s-dp">–</div><div class="u">J·mol⁻¹·K⁻¹</div></div>
+<div class="stat"><div class="k">C<sub>V</sub> / 3R（德拜）</div><div class="v" id="s-ratio">–</div><div class="u">高溫 → 1</div></div>
+<div class="stat"><div class="k">低溫 T³ 係數 β</div><div class="v" id="s-beta">–</div><div class="u">mJ·mol⁻¹·K⁻⁴</div></div>
+<div class="stat"><div class="k">德拜內能 U（熱部分）</div><div class="v" id="s-u">–</div><div class="u">J·mol⁻¹</div></div>
+<div class="stat"><div class="k">德拜熵 S</div><div class="v" id="s-s">–</div><div class="u">J·mol⁻¹·K⁻¹</div></div>
+</div>
+</section>
+
+<section class="card wide">
+<h2>C<sub>V</sub>(T) 曲線與擬合</h2>
+<canvas id="cv-plot" width="980" height="440"></canvas>
+<div class="legend">
+<span><span class="sw" style="background:#ffb347"></span>德拜模型</span>
+<span><span class="sw" style="background:#4fc3f7"></span>愛因斯坦模型</span>
+<span><span class="sw" style="background:#9ccc65"></span>杜隆–珀蒂 3R</span>
+<span><span class="sw" style="background:#ef9a9a"></span>示意資料點</span>
+<span><span class="sw" style="background:#ce93d8"></span>擬合曲線（虛線）</span>
+</div>
+<div id="fit-out" class="note" style="margin-top:10px">尚未擬合。調整 θ<sub>D</sub> 後按「重新產生示意資料」，再按「擬合」。</div>
+</section>
+
+<div class="grid">
+<section class="card">
+<h2>聲子態密度 g(ω)（德拜近似）</h2>
+<canvas id="dos-plot" width="480" height="330"></canvas>
+<p class="note">德拜近似把晶格當作連續彈性介質：g(ω) ∝ ω²，直到截止頻率 ω<sub>D</sub> = k<sub>B</sub>θ<sub>D</sub>/ħ 為止（近似／教學模型；真實聲子態密度有范霍夫奇點等結構）。縱軸為歸一化態密度 ĝ = g·ω<sub>D</sub>/(3N)，曲線下面積 = 1（每原子 3 個振動模式）。</p>
+</section>
+<section class="card">
+<h2>模型公式</h2>
+<div class="formula">C<sub>V</sub> = 9R (T/θ<sub>D</sub>)³ ∫₀<sup>θ<sub>D</sub>/T</sup> x⁴eˣ/(eˣ−1)² dx</div>
+<p class="note">高溫（T ≫ θ<sub>D</sub>）：積分 ≈ (θ<sub>D</sub>/T)³/3，得到 C<sub>V</sub> → 3R ≈ 24.94 J·mol⁻¹·K⁻¹（杜隆–珀蒂）。</p>
+<p class="note">低溫（T ≪ θ<sub>D</sub>）：積分上限 → ∞，積分值 = 4π⁴/15，得到 C<sub>V</sub> = (12π⁴/5)R (T/θ<sub>D</sub>)³ = βT³。這是德拜模型最著名的預言，愛因斯坦模型（單一頻率）則給出指數衰減，與實驗不符。</p>
+<div class="formula">C<sub>V</sub><sup>E</sup> = 3R (θ<sub>E</sub>/T)² e<sup>θ<sub>E</sub>/T</sup>/(e<sup>θ<sub>E</sub>/T</sup>−1)²</div>
+<p class="note">數值方法：德拜積分以複合辛普森法（Simpson）計算，被積函數改寫為 x⁴e<sup>−x</sup>/(1−e<sup>−x</sup>)² 避免溢位；上限超過 50 時尾部可忽略（e<sup>−50</sup> 量級）。</p>
+<table>
+<tr><th>材料</th><th>θ<sub>D</sub> (K)</th><th>β (mJ·mol⁻¹·K⁻⁴)</th></tr>
+<tbody id="mat-table"></tbody>
+</table>
+<p class="note">θ<sub>D</sub> 為文獻常見近似值（示意）；實際值隨溫度與量測方法略有差異。</p>
+</section>
+</div>
+</main>
+<footer>
+<p><b>免責聲明：</b>本頁為非營利教育用途的教學模型。德拜／愛因斯坦模型為近似理論，未含電子熱容（γT 項）、非諧效應與真實聲子色散；圖中資料點為示意資料（合成數據），材料參數為近似值，不應作為工程或研究設計依據。</p>
+</footer>
+<script>
+(function(){
+'use strict';
+var R=8.31446261815324;
+var state={thetaD:343,thetaE:240,T:300,noise:0.02,seed:12345,showData:true,data:[],fit:null,trueTheta:343};
+
+/* ---------- core physics ---------- */
+// Debye integral I(y)=∫0^y x^4 e^x/(e^x-1)^2 dx, composite Simpson.
+function debyeIntegrand(x){
+  if(x===0)return 0;
+  if(x>60)return x*x*x*x*Math.exp(-x);
+  var e=Math.exp(-x),d=1-e;
+  return x*x*x*x*e/(d*d);
+}
+function simpson(f,a,b,n){
+  if(b<=a)return 0;
+  if(n%2)n++;
+  var h=(b-a)/n,s=f(a)+f(b),i;
+  for(i=1;i<n;i++)s+=f(a+i*h)*(i%2?4:2);
+  return s*h/3;
+}
+function debyeIntegral(y){
+  if(!(y>0))return 0;
+  var up=Math.min(y,50); // tail beyond 50 is ~e^-50, negligible
+  var n=Math.max(120,Math.min(1200,Math.ceil(up*24)));
+  return simpson(debyeIntegrand,0,up,n);
+}
+function debyeCv(T,thetaD){
+  if(!(T>0)||!(thetaD>0))return 0;
+  var r=T/thetaD;
+  return 9*R*r*r*r*debyeIntegral(thetaD/T);
+}
+function einsteinCv(T,thetaE){
+  if(!(T>0)||!(thetaE>0))return 0;
+  var z=thetaE/T;
+  if(z>60)return 3*R*z*z*Math.exp(-z);
+  var e=Math.exp(-z),d=1-e;
+  return 3*R*z*z*e/(d*d);
+}
+// thermal internal energy (zero-point excluded): 9RT (T/θ)^3 ∫ x^3/(e^x-1) dx
+function debyeU(T,thetaD){
+  if(!(T>0))return 0;
+  var y=Math.min(thetaD/T,50);
+  var f=function(x){if(x===0)return 0;return x*x*x/(Math.expm1(x));};
+  var I=simpson(f,0,y,Math.max(120,Math.min(1200,Math.ceil(y*24))));
+  var r=T/thetaD;
+  return 9*R*T*r*r*r*I;
+}
+// entropy: S=3R[(4/3) D3(y) - ln(1-e^-y)], D3(y)=3/y^3 ∫0^y x^3/(e^x-1) dx
+function debyeS(T,thetaD){
+  if(!(T>0))return 0;
+  var y=thetaD/T;
+  var U=debyeU(T,thetaD);
+  // S = (U - F)/T and F = ... use closed form via D3:
+  var D3=U/(3*R*T); // since U=3RT*D3(y)
+  var lnTerm=(y>60)?0:Math.log1p(-Math.exp(-y));
+  return 3*R*((4/3)*D3-lnTerm);
+}
+// normalized phonon DOS: ghat(x)=3x^2 for x=ω/ωD in [0,1], integral =1 (3 modes/atom)
+function phononDOS(x){return (x>=0&&x<=1)?3*x*x:0;}
+function lowTCoeff(thetaD){return 12*Math.pow(Math.PI,4)*R/(5*Math.pow(thetaD,3));} // J/mol/K^4
+
+/* ---------- synthetic data + fitting ---------- */
+function lcg(seed){var s=seed>>>0;return function(){s=(1664525*s+1013904223)>>>0;return s/4294967296;};}
+function generateData(thetaTrue,noise,seed,nPts){
+  var rnd=lcg(seed),pts=[],n=nPts||26,i;
+  for(i=0;i<n;i++){
+    var T=5*Math.pow(400/5,i/(n-1)); // log-spaced 5..400 K
+    // Box-Muller gaussian
+    var u=Math.max(rnd(),1e-12),v=rnd();
+    var g=Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+    var cv=debyeCv(T,thetaTrue)*(1+noise*g);
+    pts.push({T:T,cv:Math.max(cv,1e-9)});
+  }
+  return pts;
+}
+function sse(data,model,theta){
+  var s=0,i,d;
+  for(i=0;i<data.length;i++){d=model(data[i].T,theta)-data[i].cv;s+=d*d;}
+  return s;
+}
+function fitTheta(data,model){
+  // coarse grid then golden-section refinement on log(theta)
+  var best=null,bestS=Infinity,th;
+  for(th=40;th<=1600;th*=1.05){var s=sse(data,model,th);if(s<bestS){bestS=s;best=th;}}
+  var a=Math.log(best/1.2),b=Math.log(best*1.2);
+  var gr=(Math.sqrt(5)-1)/2,c=b-gr*(b-a),d=a+gr*(b-a);
+  var fc=sse(data,model,Math.exp(c)),fd=sse(data,model,Math.exp(d)),i;
+  for(i=0;i<80;i++){
+    if(fc<fd){b=d;d=c;fd=fc;c=b-gr*(b-a);fc=sse(data,model,Math.exp(c));}
+    else{a=c;c=d;fc=fd;d=a+gr*(b-a);fd=sse(data,model,Math.exp(d));}
+  }
+  var theta=Math.exp((a+b)/2),S=sse(data,model,theta);
+  return {theta:theta,rmse:Math.sqrt(S/data.length),sse:S};
+}
+function fitDebye(data){return fitTheta(data,debyeCv);}
+function fitEinstein(data){return fitTheta(data,einsteinCv);}
+
+/* ---------- UI ---------- */
+function $(id){return document.getElementById(id);}
+var MATERIALS=[['鉛 Pb',105],['銀 Ag',225],['銅 Cu',343],['鋁 Al',428],['鐵 Fe',470],['矽 Si',645]];
+function fmt(x,d){return x.toFixed(d===undefined?2:d);}
+function ctxOf(id){var c=$(id);if(!c||!c.getContext)return null;try{var x=c.getContext('2d');return (x&&x.fillRect)?x:null;}catch(e){return null;}}
+
+function drawCv(){
+  var ctx=ctxOf('cv-plot');if(!ctx)return;
+  var W=980,H=440,L=70,Rr=24,Tp=26,B=52;
+  ctx.clearRect(0,0,W,H);
+  var Tmax=600,Ymax=28;
+  function X(T){return L+(W-L-Rr)*T/Tmax;}
+  function Y(v){return H-B-(H-Tp-B)*v/Ymax;}
+  ctx.strokeStyle='#2a3c55';ctx.fillStyle='#9db2c8';ctx.font='13px system-ui';ctx.lineWidth=1;
+  var i,T,v;
+  for(i=0;i<=6;i++){T=i*100;ctx.beginPath();ctx.moveTo(X(T),Tp);ctx.lineTo(X(T),H-B);ctx.stroke();
+    ctx.fillText(String(T),X(T)-10,H-B+20);}
+  for(i=0;i<=4;i++){v=i*7;ctx.beginPath();ctx.moveTo(L,Y(v));ctx.lineTo(W-Rr,Y(v));ctx.stroke();
+    ctx.fillText(String(v),L-30,Y(v)+4);}
+  ctx.fillText('T (K)',W/2-16,H-8);
+  ctx.save();ctx.translate(18,H/2);ctx.rotate(-Math.PI/2);ctx.fillText('C_V (J/mol/K)',-52,0);ctx.restore();
+  function curve(fn,color,dash){
+    ctx.strokeStyle=color;ctx.lineWidth=2.6;ctx.setLineDash(dash||[]);
+    ctx.beginPath();
+    for(var j=0;j<=160;j++){var t=2+(Tmax-2)*j/160;var y=fn(t);
+      if(j===0)ctx.moveTo(X(t),Y(y));else ctx.lineTo(X(t),Y(y));}
+    ctx.stroke();ctx.setLineDash([]);
+  }
+  curve(function(){return 3*R;},'#9ccc65');
+  curve(function(t){return einsteinCv(t,state.thetaE);},'#4fc3f7');
+  curve(function(t){return debyeCv(t,state.thetaD);},'#ffb347');
+  if(state.fit)curve(function(t){return debyeCv(t,state.fit.debye.theta);},'#ce93d8',[7,5]);
+  if(state.showData){
+    ctx.fillStyle='#ef9a9a';
+    state.data.forEach(function(p){ctx.beginPath();ctx.arc(X(p.T),Y(Math.min(p.cv,Ymax)),4,0,2*Math.PI);ctx.fill();});
+  }
+  // probe marker
+  ctx.strokeStyle='#e8eef6';ctx.lineWidth=1.2;ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(X(state.T),Tp);ctx.lineTo(X(state.T),H-B);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#ffb347';ctx.beginPath();
+  ctx.arc(X(state.T),Y(debyeCv(state.T,state.thetaD)),6,0,2*Math.PI);ctx.fill();
+}
+function drawDos(){
+  var ctx=ctxOf('dos-plot');if(!ctx)return;
+  var W=480,H=330,L=52,Rr=18,Tp=22,B=46;
+  ctx.clearRect(0,0,W,H);
+  function X(x){return L+(W-L-Rr)*x/1.25;}
+  function Y(v){return H-B-(H-Tp-B)*v/3.4;}
+  ctx.strokeStyle='#2a3c55';ctx.fillStyle='#9db2c8';ctx.font='12px system-ui';
+  [0,0.5,1].forEach(function(x){ctx.beginPath();ctx.moveTo(X(x),Tp);ctx.lineTo(X(x),H-B);ctx.stroke();
+    ctx.fillText(x.toFixed(1),X(x)-8,H-B+18);});
+  ctx.fillText('ω / ω_D',W/2-24,H-6);
+  ctx.fillText('ĝ(ω)',8,Tp+4);
+  // filled DOS
+  ctx.beginPath();ctx.moveTo(X(0),Y(0));
+  for(var i=0;i<=80;i++){var x=i/80;ctx.lineTo(X(x),Y(phononDOS(x)));}
+  ctx.lineTo(X(1),Y(0));ctx.closePath();
+  ctx.fillStyle='rgba(255,179,71,0.35)';ctx.fill();
+  ctx.strokeStyle='#ffb347';ctx.lineWidth=2.6;ctx.stroke();
+  ctx.setLineDash([5,4]);ctx.strokeStyle='#4fc3f7';
+  ctx.beginPath();ctx.moveTo(X(1),Y(0));ctx.lineTo(X(1),Y(3));ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#4fc3f7';ctx.fillText('ω_D 截止',X(1)-14,Tp+2);
+  var omegaD=1.380649e-23*state.thetaD/1.054571817e-34;
+  ctx.fillStyle='#9db2c8';
+  ctx.fillText('ω_D = '+omegaD.toExponential(2)+' rad/s',L+8,Tp+16);
+}
+function refresh(){
+  $('theta-v').textContent=state.thetaD+' K';
+  $('thetae-v').textContent=state.thetaE+' K';
+  $('tprobe-v').textContent=state.T+' K';
+  $('tprobe2').textContent=state.T;
+  $('noise-v').textContent=fmt(state.noise*100,1)+' %';
+  var cd=debyeCv(state.T,state.thetaD);
+  $('s-debye').textContent=fmt(cd);
+  $('s-einstein').textContent=fmt(einsteinCv(state.T,state.thetaE));
+  $('s-dp').textContent=fmt(3*R);
+  $('s-ratio').textContent=fmt(cd/(3*R),3);
+  $('s-beta').textContent=fmt(lowTCoeff(state.thetaD)*1000,3);
+  $('s-u').textContent=fmt(debyeU(state.T,state.thetaD),0);
+  $('s-s').textContent=fmt(debyeS(state.T,state.thetaD));
+  drawCv();drawDos();
+}
+function regen(){
+  state.trueTheta=state.thetaD;
+  state.data=generateData(state.trueTheta,state.noise,state.seed);
+  state.fit=null;
+  $('fit-out').textContent='已產生示意資料（真值 θ_D = '+state.trueTheta+' K，雜訊 '+
+    fmt(state.noise*100,1)+'%，'+state.data.length+' 點）。按「擬合」反推參數。';
+  refresh();
+}
+function doFit(){
+  if(!state.data.length)regen();
+  var fd=fitDebye(state.data),fe=fitEinstein(state.data);
+  state.fit={debye:fd,einstein:fe};
+  $('fit-out').innerHTML='擬合結果（示意資料，真值 θ<sub>D</sub> = '+state.trueTheta+' K）：'+
+    '德拜模型 θ<sub>D</sub> = <b>'+fmt(fd.theta,1)+' K</b>，RMSE = '+fmt(fd.rmse,3)+' J·mol⁻¹·K⁻¹；'+
+    '愛因斯坦模型 θ<sub>E</sub> = <b>'+fmt(fe.theta,1)+' K</b>，RMSE = '+fmt(fe.rmse,3)+' J·mol⁻¹·K⁻¹。'+
+    (fd.rmse<fe.rmse?'德拜模型明顯較佳——低溫 T³ 行為是關鍵。':'兩者接近（雜訊較大時低溫形狀被淹沒）。');
+  refresh();
+}
+function init(){
+  var tb=$('mat-table');
+  MATERIALS.forEach(function(m){
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td>'+m[0]+'</td><td>'+m[1]+'</td><td>'+fmt(lowTCoeff(m[1])*1000,3)+'</td>';
+    tb.appendChild(tr);
+  });
+  $('theta').addEventListener('input',function(e){state.thetaD=+e.target.value;refresh();});
+  $('thetae').addEventListener('input',function(e){state.thetaE=+e.target.value;refresh();});
+  $('tprobe').addEventListener('input',function(e){state.T=+e.target.value;refresh();});
+  $('noise').addEventListener('input',function(e){state.noise=+e.target.value/100;});
+  $('regen').addEventListener('click',function(){state.seed=(state.seed*1103515245+12345)>>>0;regen();});
+  $('fit').addEventListener('click',doFit);
+  $('toggle-data').addEventListener('click',function(e){
+    state.showData=!state.showData;e.target.classList.toggle('on',state.showData);refresh();});
+  Array.prototype.forEach.call(document.querySelectorAll('#presets button'),function(b){
+    b.addEventListener('click',function(){
+      Array.prototype.forEach.call(document.querySelectorAll('#presets button'),
+        function(x){x.classList.remove('on');});
+      b.classList.add('on');
+      state.thetaD=+b.getAttribute('data-theta');
+      $('theta').value=state.thetaD;
+      regen();
+    });
+  });
+  regen();
+}
+window.__app={R:R,state:state,debyeCv:debyeCv,einsteinCv:einsteinCv,debyeIntegral:debyeIntegral,
+  debyeIntegrand:debyeIntegrand,debyeU:debyeU,debyeS:debyeS,phononDOS:phononDOS,
+  lowTCoeff:lowTCoeff,generateData:generateData,fitDebye:fitDebye,fitEinstein:fitEinstein,
+  refresh:refresh,regen:regen,doFit:doFit,MATERIALS:MATERIALS};
+init(); // script sits at end of <body>: DOM above is parsed
+})();
+</script>
+</body>
+</html>
